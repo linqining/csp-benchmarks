@@ -5199,7 +5199,7 @@ dependencies = [
 [[package]]
 name = "magnetar-fast"
 version = "0.1.0"
-source = "git+https://github.com/linqining/MagnetarVM.git?rev=eb313bee84bccaca1b3736ebd72a982751970dfd#eb313bee84bccaca1b3736ebd72a982751970dfd"
+source = "git+https://github.com/linqining/MagnetarVM.git?rev=43becd3767d5049aecd31656710d9fdd8381905f#43becd3767d5049aecd31656710d9fdd8381905f"
 dependencies = [
  "bincode 1.3.3",
  "bytemuck",
@@ -5214,12 +5214,12 @@ dependencies = [
 [[package]]
 name = "magnetar-guest"
 version = "0.1.0"
-source = "git+https://github.com/linqining/MagnetarVM.git?rev=eb313bee84bccaca1b3736ebd72a982751970dfd#eb313bee84bccaca1b3736ebd72a982751970dfd"
+source = "git+https://github.com/linqining/MagnetarVM.git?rev=43becd3767d5049aecd31656710d9fdd8381905f#43becd3767d5049aecd31656710d9fdd8381905f"
 
 [[package]]
 name = "magnetar-spec"
 version = "0.1.0"
-source = "git+https://github.com/linqining/MagnetarVM.git?rev=eb313bee84bccaca1b3736ebd72a982751970dfd#eb313bee84bccaca1b3736ebd72a982751970dfd"
+source = "git+https://github.com/linqining/MagnetarVM.git?rev=43becd3767d5049aecd31656710d9fdd8381905f#43becd3767d5049aecd31656710d9fdd8381905f"
 dependencies = [
  "serde",
  "thiserror 2.0.18",

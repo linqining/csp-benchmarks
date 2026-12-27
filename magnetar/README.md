@@ -1,6 +1,6 @@
 # MagnetarVM benchmarks
 
-The benchmark uses [MagnetarVM](https://github.com/linqining/MagnetarVM) commit [`eb313bee84bccaca1b3736ebd72a982751970dfd`](https://github.com/linqining/MagnetarVM/commit/eb313bee84bccaca1b3736ebd72a982751970dfd).
+The benchmark uses [MagnetarVM](https://github.com/linqining/MagnetarVM) commit [`43becd3767d5049aecd31656710d9fdd8381905f`](https://github.com/linqining/MagnetarVM/commit/43becd3767d5049aecd31656710d9fdd8381905f).
 
 ## Installation
 
@@ -14,7 +14,7 @@ rustup target add riscv64imac-unknown-none-elf --toolchain nightly-2026-03-14
 
 ## Proof mode, security, and statements
 
-- **Proof mode**: 120-bit zero-knowledge (`ZkMode::Standard`, `LIGERITO_ZK_BLIND_ROWS = 256`) using `prove_single_segment_with_hints_zk` and `verify_single_segment_zk` (`CommittedZkProof`), which cryptographically bind `proof.public_io_digest` to the guest's output registers `x36..x39` while masking all trace commitments, sumchecks, wire evaluations, and Beaver multiplication triples (formally verified in Lean 4 without `sorry` or custom axioms under `formal/MagnetarFormal/PcsZk.lean` and `formal/MagnetarFormal/Continuation.lean`, theorems `blindedProduct_hvzk_bijection` and `committedZk_deltaLink_privacy_and_binding`).
+- **Proof mode**: 120-bit zero-knowledge (`ZkMode::Standard`, `LIGERITO_ZK_BLIND_ROWS = 256`) using `prove_single_segment_with_hints_zk` and `verify_single_segment_zk` (`CommittedZkProof`), which cryptographically bind `proof.public_io_digest` to the guest's output registers `x36..x39` while masking all trace commitments, sumchecks, Quotient Univariate-Skip row reductions, wire evaluations, and Beaver multiplication triples (formally verified in pure Lean 4 `v4.32.2` without `sorry` or custom axioms under `formal/MagnetarFormal/PcsZk.lean` and `formal/MagnetarFormal/Continuation.lean`, theorems `zkUnivariateSkip_hvzk_and_completeness`, `blindedProduct_hvzk_bijection`, and `committedZk_deltaLink_privacy_and_binding`).
 - **Acceleration**:
   - `sha256`, `keccak`, and `blake3` invoke dedicated compression/permutation precompiles (`SYS_SHA256_COMPRESS`, `SYS_KECCAK_PERMUTE`, `SYS_BLAKE3_COMPRESS`).
   - `ecdsa` (`secp256k1`, `secp256r1`), `poseidon`, and `poseidon2` execute in RV64IMAC guest code accelerated only by the general-purpose 256-bit modular multiplication precompile (`SYS_UINT256_MODMUL`), without curve- or Poseidon-specific precompiles.

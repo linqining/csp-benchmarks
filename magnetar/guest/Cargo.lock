@@ -12,4 +12,4 @@ dependencies = [
 [[package]]
 name = "magnetar-guest"
 version = "0.1.0"
-source = "git+https://github.com/linqining/MagnetarVM.git?rev=eb313bee84bccaca1b3736ebd72a982751970dfd#eb313bee84bccaca1b3736ebd72a982751970dfd"
+source = "git+https://github.com/linqining/MagnetarVM.git?rev=43becd3767d5049aecd31656710d9fdd8381905f#43becd3767d5049aecd31656710d9fdd8381905f"
