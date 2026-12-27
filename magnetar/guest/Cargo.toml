@@ -6,7 +6,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-magnetar-guest = { git = "https://github.com/linqining/MagnetarVM.git", rev = "c53c818d5a7b5565abcf049328496cd1a165191f" }
+magnetar-guest = { git = "https://github.com/linqining/MagnetarVM.git", rev = "eb313bee84bccaca1b3736ebd72a982751970dfd" }
 
 [[bin]]
 name = "sha256"

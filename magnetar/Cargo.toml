@@ -6,8 +6,8 @@ edition = "2021"
 [dependencies]
 bincode = { workspace = true }
 clap = { workspace = true }
-magnetar-fast = { git = "https://github.com/linqining/MagnetarVM.git", rev = "c53c818d5a7b5565abcf049328496cd1a165191f" }
-magnetar-guest = { git = "https://github.com/linqining/MagnetarVM.git", rev = "c53c818d5a7b5565abcf049328496cd1a165191f", default-features = false }
+magnetar-fast = { git = "https://github.com/linqining/MagnetarVM.git", rev = "eb313bee84bccaca1b3736ebd72a982751970dfd" }
+magnetar-guest = { git = "https://github.com/linqining/MagnetarVM.git", rev = "eb313bee84bccaca1b3736ebd72a982751970dfd", default-features = false }
 utils = { workspace = true }
 
 [dev-dependencies]

@@ -1,10 +1,14 @@
-use magnetar_fast::continuation::{
-    prove_segmented_with_hints_zk, verify_segmented_zk, SegmentedZkProof,
-};
 use magnetar_fast::elf::load_elf64_riscv;
+use magnetar_fast::magnetar::{
+    prove_single_segment_with_hints_zk, verify_single_segment_zk, CommittedZkProof,
+};
+use magnetar_fast::mosaic::warm_up_ring_switch;
 use magnetar_fast::precompile::PrecompileConfig;
 use magnetar_fast::rng::ZkRng;
-use magnetar_fast::rv64i::{preprocess_rv64i_with_precompiles, HintTape, PreprocessedRom};
+use magnetar_fast::rv64i::{
+    cached_dual_cpu_r1cs, execute_to_halt_auto_pad, preprocess_rv64i_with_precompiles, DualCpuR1cs,
+    HintTape, PreprocessedRom,
+};
 use magnetar_fast::sparse_ram::SparseInitialRam;
 use magnetar_guest::ec::{from_be_bytes, p256, secp256k1, to_be_bytes, U256};
 use magnetar_guest::poseidon::{poseidon2_hash_fr, poseidon_hash_fr};
@@ -13,7 +17,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use utils::harness::{AuditStatus, BenchProperties};
 
 const RAM_ADDR_BITS: usize = 20;
@@ -41,15 +45,16 @@ pub fn magnetar_bench_properties() -> BenchProperties {
 
 pub struct PreparedMagnetar {
     pub rom: PreprocessedRom,
+    pub r1cs: Arc<DualCpuR1cs>,
     pub init_ram: SparseInitialRam,
     pub hint_words: Vec<u64>,
     pub expected_digest: [u8; 32],
     pub elf_size: usize,
-    pub window_log_cycles: usize,
+    pub max_cycles: usize,
 }
 
 pub struct MagnetarBenchProof {
-    pub proof: SegmentedZkProof,
+    pub proof: CommittedZkProof,
 }
 
 fn guest_dir() -> PathBuf {
@@ -77,6 +82,8 @@ fn load_or_build_guest_elf(bin_name: &str) -> Vec<u8> {
     if !elf_path.exists() {
         let status = Command::new("cargo")
             .current_dir(&gdir)
+            .env_remove("RUSTFLAGS")
+            .env_remove("CARGO_ENCODED_RUSTFLAGS")
             .args([
                 "build",
                 "--release",
@@ -134,8 +141,9 @@ fn build_prepared(
     bin_name: &str,
     hint_words: Vec<u64>,
     expected_digest: [u8; 32],
-    window_log_cycles: usize,
+    max_log_cycles: usize,
 ) -> PreparedMagnetar {
+    warm_up_ring_switch();
     let elf_bytes = load_or_build_guest_elf(bin_name);
     let elf_size = elf_bytes.len();
     let loaded = load_elf64_riscv(&elf_bytes, RAM_ADDR_BITS).expect("load_elf64_riscv failed");
@@ -143,17 +151,20 @@ fn build_prepared(
         .to_sparse_initial_ram()
         .expect("to_sparse_initial_ram failed");
     let p_cfg = PrecompileConfig::auto(&loaded.program);
+    let max_cycles = 1usize << max_log_cycles;
     let mut cfg = loaded.config.clone();
-    cfg.max_cycles = 1u64 << window_log_cycles;
+    cfg.max_cycles = max_cycles as u64;
     let rom = preprocess_rv64i_with_precompiles(&loaded.program, &cfg, RAM_ADDR_BITS, p_cfg)
         .expect("preprocess_rv64i_with_precompiles failed");
+    let r1cs = cached_dual_cpu_r1cs(rom.rom_base, rom.ram_base);
     PreparedMagnetar {
         rom,
+        r1cs,
         init_ram,
         hint_words,
         expected_digest,
         elf_size,
-        window_log_cycles,
+        max_cycles,
     }
 }
 
@@ -266,12 +277,12 @@ pub fn prepare_poseidon2(input_size: usize) -> PreparedMagnetar {
 pub fn prove_magnetar(prepared: &PreparedMagnetar) -> MagnetarBenchProof {
     let mut tape = HintTape::new(prepared.hint_words.clone());
     let mut rng = ZkRng::from_os();
-    let (proof, _) = prove_segmented_with_hints_zk(
+    let (proof, _) = prove_single_segment_with_hints_zk(
         &prepared.rom,
         &prepared.init_ram,
         &mut tape,
-        prepared.window_log_cycles,
-        1,
+        prepared.max_cycles,
+        Some(&prepared.r1cs),
         &mut rng,
     )
     .expect("MagnetarVM ZK proving failed");
@@ -279,12 +290,14 @@ pub fn prove_magnetar(prepared: &PreparedMagnetar) -> MagnetarBenchProof {
 }
 
 pub fn verify_magnetar(prepared: &PreparedMagnetar, wrapped: &MagnetarBenchProof) {
-    assert_eq!(
-        wrapped.proof.public_io_digest, prepared.expected_digest,
-        "MagnetarVM public_io_digest mismatch"
-    );
-    verify_segmented_zk(&prepared.rom, &prepared.init_ram, &wrapped.proof)
-        .expect("MagnetarVM ZK verification failed");
+    verify_single_segment_zk(
+        &prepared.rom,
+        &prepared.init_ram,
+        &prepared.expected_digest,
+        &wrapped.proof,
+        Some(&prepared.r1cs),
+    )
+    .expect("MagnetarVM ZK verification failed");
 }
 
 pub fn preprocessing_size(prepared: &PreparedMagnetar) -> usize {
@@ -297,11 +310,11 @@ pub fn proof_size(wrapped: &MagnetarBenchProof) -> usize {
 
 pub fn execution_cycles(prepared: &PreparedMagnetar) -> u64 {
     let mut tape = HintTape::new(prepared.hint_words.clone());
-    let seg = magnetar_fast::rv64i::execute_to_halt_auto_pad(
+    let seg = execute_to_halt_auto_pad(
         &prepared.rom,
         &prepared.init_ram,
         &mut tape,
-        1usize << prepared.window_log_cycles,
+        prepared.max_cycles,
     )
     .expect("MagnetarVM execution failed");
     seg.trace.executed_cycles as u64
@@ -326,11 +339,33 @@ mod tests {
             let wrapped = prove_magnetar(&prepared);
             verify_magnetar(&prepared, &wrapped);
 
-            let mut tampered = wrapped.proof.clone();
-            tampered.public_io_digest[0] ^= 1;
+            let mut wrong_expected = prepared.expected_digest;
+            wrong_expected[0] ^= 1;
             assert!(
-                verify_segmented_zk(&prepared.rom, &prepared.init_ram, &tampered).is_err(),
-                "{name}: tampered public_io_digest must be rejected"
+                verify_single_segment_zk(
+                    &prepared.rom,
+                    &prepared.init_ram,
+                    &wrong_expected,
+                    &wrapped.proof,
+                    Some(&prepared.r1cs),
+                )
+                .is_err(),
+                "{name}: mismatched expected_digest must be rejected"
+            );
+
+            let mut tampered = wrapped.proof.clone();
+            tampered.pub_out_words[0] ^= 1;
+            let forged_digest = tampered.public_io_digest();
+            assert!(
+                verify_single_segment_zk(
+                    &prepared.rom,
+                    &prepared.init_ram,
+                    &forged_digest,
+                    &tampered,
+                    Some(&prepared.r1cs),
+                )
+                .is_err(),
+                "{name}: tampered pub_out_words must be cryptographically rejected"
             );
         }
     }
